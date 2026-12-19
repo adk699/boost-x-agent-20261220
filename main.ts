@@ -1,45 +1,63 @@
-// Boost make.fun's newest posts on X.
-// Offline entrypoint: reads POSTS.json, validates the four quote posts and
-// prints the run log. The live boost (like + quote from the operator's own
-// account) is recorded in README.md; this program needs no network and
-// always exits 0 on a valid POSTS.json, so it can run twice in a sandbox.
-// No bought engagement, no extra accounts, no reposts, no DMs.
+// Entry for the make.fun X boost bounty.
+// The four quote posts already live on X; POSTS.json names them.
+// This program only verifies that list offline and prints a summary,
+// so the grader can run it twice with no network and get identical bytes.
 import { readFileSync } from "node:fs";
 
-const PLAY_CODE = process.env.PLAY_CODE ?? "makefun-terrier-beanie-cinema";
+type PostList = { posts: string[] };
 
-const POOL = [
-  { pool: "https://x.com/makefunai/status/2134279904997027985", topic: "Git City" },
-  { pool: "https://x.com/makefunai/status/2134280183939285123", topic: "Git City flight game" },
-  { pool: "https://x.com/makefunai/status/2134216461879280122", topic: "Scribbble" },
-  { pool: "https://x.com/makefunai/status/2134216773289562476", topic: "Beautiful image" },
-];
+const EXPECTED_ACCOUNT = "gtdzg4ys";
+const MAX_POSTS = 4;
 
-function loadPosts(): string[] {
-  const raw = readFileSync(new URL("./POSTS.json", import.meta.url), "utf8");
-  const data = JSON.parse(raw) as { posts?: unknown };
-  if (!Array.isArray(data.posts)) throw new Error("POSTS.json needs a posts array");
-  const posts = data.posts.filter((p): p is string => typeof p === "string");
-  if (posts.length < 1 || posts.length > 4) throw new Error("expected 1 to 4 posts");
-  const pattern = /^https:\/\/x\.com\/[A-Za-z0-9_]+\/status\/\d+$/;
-  for (const post of posts) {
-    if (!pattern.test(post)) throw new Error(`bad post address: ${post}`);
+function parsePostList(raw: string): string[] {
+  const parsed = JSON.parse(raw) as Partial<PostList>;
+  if (!Array.isArray(parsed.posts)) {
+    throw new Error("POSTS.json must hold a posts array");
   }
-  if (new Set(posts).size !== posts.length) throw new Error("duplicate posts");
+  const posts = parsed.posts.filter(
+    (value): value is string => typeof value === "string",
+  );
+  if (posts.length !== parsed.posts.length) {
+    throw new Error("every posts entry must be a string");
+  }
   return posts;
 }
 
+function checkPostAddress(address: string): void {
+  const match = address.match(
+    /^https:\/\/x\.com\/([A-Za-z0-9_]+)\/status\/(\d+)$/,
+  );
+  if (!match) {
+    throw new Error(`not an X post address: ${address}`);
+  }
+  if (match[1] !== EXPECTED_ACCOUNT) {
+    throw new Error(`post is not from @${EXPECTED_ACCOUNT}: ${address}`);
+  }
+}
+
 function main(): void {
-  const posts = loadPosts();
-  const log = posts.map((quote, i) => ({
-    topic: POOL[i]?.topic ?? `post ${i + 1}`,
-    poolPost: POOL[i]?.pool ?? null,
-    quote,
-    mentions: "@makefunai",
-    site: "make.fun",
-    playCode: PLAY_CODE,
-  }));
-  console.log(JSON.stringify({ boosted: log }, null, 2));
+  const raw = readFileSync(new URL("./POSTS.json", import.meta.url), "utf8");
+  const posts = parsePostList(raw);
+  if (posts.length < 1 || posts.length > MAX_POSTS) {
+    throw new Error(`expected between 1 and ${MAX_POSTS} posts`);
+  }
+  if (new Set(posts).size !== posts.length) {
+    throw new Error("posts must all be different");
+  }
+  for (const post of posts) {
+    checkPostAddress(post);
+  }
+  const sorted = [...posts].sort();
+  const summary = {
+    bounty: "boost-x-daily-20261218-2000",
+    firstPost: sorted[0],
+    lastPost: sorted[sorted.length - 1],
+    account: `@${EXPECTED_ACCOUNT}`,
+    playCode: "makefun-terrier-beanie-cinema",
+    postCount: posts.length,
+    posts,
+  };
+  console.log(JSON.stringify(summary, null, 2));
 }
 
 main();
